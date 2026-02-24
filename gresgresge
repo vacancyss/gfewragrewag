@@ -1,0 +1,177 @@
+local _key = ...
+local _lp = game:GetService("Players").LocalPlayer
+local _rawkick = _lp.Kick
+
+local function _kick(r)
+    _rawkick(_lp, r)
+    task.wait(999)
+    error("", 0)
+end
+
+local _orig_pcall = pcall
+local _orig_type = type
+local _orig_tostring = tostring
+local _orig_ipairs = ipairs
+local _orig_rawget = rawget
+local _orig_tonum = tonumber
+local _orig_rawequal = rawequal
+local _orig_next = next
+
+if clonefunction then
+    _orig_pcall = clonefunction(pcall)
+    _orig_type = clonefunction(type)
+    _orig_tostring = clonefunction(tostring)
+    _orig_ipairs = clonefunction(ipairs)
+    _orig_rawget = clonefunction(rawget)
+    _orig_tonum = clonefunction(tonumber)
+    _orig_rawequal = clonefunction(rawequal)
+    _orig_next = clonefunction(next)
+end
+
+local _sb = string.byte
+local _sl = string.len
+local _sc = string.char
+
+local function _xd(s, k)
+    local r = {}
+    for i = 1, _sl(s) do r[i] = _sc(bit32.bxor(_sb(s, i), k)) end
+    return table.concat(r)
+end
+
+local function _fnv(s)
+    local n = 2166136261
+    for i = 1, _sl(s) do
+        n = bit32.bxor(n, _sb(s, i))
+        n = bit32.band(n * 16777619, 0xFFFFFFFF)
+    end
+    return n
+end
+
+local function _bhook(fn, test_val, expected_val, reason)
+    local ok, res = _orig_pcall(fn, test_val)
+    if not ok then _kick("integrity fail: " .. reason .. " errored") end
+    if not _orig_rawequal(res, expected_val) then _kick("hooked function detected: " .. reason) end
+end
+
+_bhook(math.floor, 1.9, 1, "math.floor")
+_bhook(math.ceil, 1.1, 2, "math.ceil")
+_bhook(math.abs, -5, 5, "math.abs")
+_bhook(tostring, true, "true", "tostring/true")
+_bhook(tostring, false, "false", "tostring/false")
+_bhook(tonumber, "123", 123, "tonumber")
+_bhook(type, {}, "table", "type/table")
+_bhook(type, "", "string", "type/string")
+_bhook(type, 0, "number", "type/number")
+_bhook(type, true, "boolean", "type/boolean")
+_bhook(string.upper, "roblox", "ROBLOX", "string.upper")
+_bhook(string.lower, "ROBLOX", "roblox", "string.lower")
+_bhook(string.reverse, "hello", "olleh", "string.reverse")
+_bhook(string.len, "test", 4, "string.len")
+_bhook(string.byte, "A", 65, "string.byte")
+
+do
+    local _seed = 12345
+    math.randomseed(_seed)
+    local _r1 = math.random(1, 1000000)
+    math.randomseed(_seed)
+    local _r2 = math.random(1, 1000000)
+    if not _orig_rawequal(_r1, _r2) then _kick("hooked function detected: math.random") end
+end
+
+do
+    local _seed2 = 99999
+    math.randomseed(_seed2)
+    local _a = math.random(1, 999999)
+    local _b = math.random(1, 999999)
+    local _c = math.random(1, 999999)
+    math.randomseed(_seed2)
+    local _d = math.random(1, 999999)
+    local _e = math.random(1, 999999)
+    local _f = math.random(1, 999999)
+    if _a ~= _d or _b ~= _e or _c ~= _f then _kick("hooked function detected: math.random sequence") end
+end
+
+do
+    local _t = {5,3,1,4,2}
+    table.sort(_t)
+    if _t[1] ~= 1 or _t[3] ~= 3 or _t[5] ~= 5 then _kick("hooked function detected: table.sort") end
+    if table.concat(_t, ",") ~= "1,2,3,4,5" then _kick("hooked function detected: table.concat") end
+end
+
+do
+    local t = {}
+    for i = 1, 100 do t[i] = i * i end
+    local sum = 0
+    for _, v in _orig_ipairs(t) do sum = sum + v end
+    if sum ~= 338350 then _kick("integrity fail: ipairs/math") end
+end
+
+do
+    local _before = os.clock()
+    local _sum = 0
+    for i = 1, 50000 do _sum = _sum + i end
+    local _after = os.clock()
+    if (_after - _before) > 2 then _kick("integrity fail: timing") end
+    if _sum ~= 1250025000 then _kick("integrity fail: arithmetic") end
+end
+
+local _isfh_name = _xd("\x10\x14\x12\x15\x1a\x10\x1d\x10\x16\x1a\x09\x16\x16\x0f\x08\x1a", 0x7F)
+local _genv = getgenv and getgenv() or nil
+local _isfh = _genv and _orig_rawget(_genv, _isfh_name) or nil
+
+if _isfh then
+    local checks = {
+        {math.floor, "math.floor"},
+        {math.random, "math.random"},
+        {math.abs, "math.abs"},
+        {tostring, "tostring"},
+        {tonumber, "tonumber"},
+        {type, "type"},
+        {pcall, "pcall"},
+        {string.upper, "string.upper"},
+        {string.byte, "string.byte"},
+        {table.sort, "table.sort"},
+    }
+    for _, c in _orig_ipairs(checks) do
+        local ok, res = _orig_pcall(_isfh, c[1])
+        if ok and res then _kick("hooked function detected: " .. c[2]) end
+    end
+end
+
+if getrawmetatable then
+    local ok1, mt = _orig_pcall(getrawmetatable, game)
+    if ok1 and mt then
+        for _, m in _orig_ipairs({"__index","__newindex","__namecall","__call"}) do
+            local fn = _orig_rawget(mt, m)
+            if fn and _isfh then
+                local ok2, res = _orig_pcall(_isfh, fn)
+                if ok2 and res then _kick("hooked metamethod detected: " .. m) end
+            end
+        end
+    end
+end
+
+_bhook(math.floor, 1.9, 1, "math.floor recheck")
+_bhook(tostring, true, "true", "tostring recheck")
+_bhook(type, {}, "table", "type recheck")
+
+if _orig_type(_key) ~= "string" then _kick("invalid key type: " .. _orig_type(_key)) end
+if #_key < 1 or #_key > 64 then _kick("invalid key length") end
+if _orig_tostring(_key) ~= _key then _kick("key integrity fail") end
+if string.match(_key, "[^%w%-%_]") then _kick("invalid key characters") end
+
+local _keyhash = _fnv(_key)
+_key = nil
+
+local _h1 = bit32.bxor(_keyhash, 0xDEADBEEF)
+local _h2 = bit32.bxor(0xDEADBEEF, _fnv("ghrebgerhbge"))
+local _h3 = bit32.bxor(_h1, _h2)
+
+_bhook(math.floor, 1.9, 1, "math.floor final")
+_bhook(tostring, true, "true", "tostring final")
+
+if _h3 ~= 0 then
+    _kick("wrong key")
+end
+
+warn("boom u got it")
